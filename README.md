@@ -26,13 +26,13 @@ $("div")
 You can use carbonium to create elements:
 
 ```javascript
-const error = $("<div class='error'>An error has occured!</div>")[0];
+const error = $("<div class='error'>An error has occurred!</div>")[0];
 ```
 
 ## Installation
 
 ```bash
-npm install --save-dev carbonium
+npm install carbonium
 ```
 
 Now you can import carbonium:
@@ -44,9 +44,8 @@ import { $ } from "carbonium";
 If you don't want to install or use a bundler like webpack or rollup.js, you can import carbonium like this:
 
 ```javascript
-const { $ } = await import(
-  "https://cdn.jsdelivr.net/npm/carbonium@1/dist/bundle.min.js"
-);
+const { $ } =
+  await import("https://cdn.jsdelivr.net/npm/carbonium@2/dist/bundle.min.js");
 ```
 
 ## API
@@ -57,29 +56,37 @@ const { $ } = await import(
 
 #### Parameters
 
-| Name       | Type                           | Description                                                                |
-| ---------- | ------------------------------ | -------------------------------------------------------------------------- |
-| selector   | string                         | Selector to select elements                                                |
-| parentNode | Document \| Element (optional) | Document or element in which to apply the selector, defaults to `document` |
+| Name       | Type                                         | Description                                                                             |
+| ---------- | -------------------------------------------- | --------------------------------------------------------------------------------------- |
+| selector   | string                                       | Selector to select elements                                                             |
+| parentNode | Document \| Element \| ShadowRoot (optional) | Document, element or shadow root in which to apply the selector, defaults to `document` |
 
 #### Returns
 
-An array of the matched elements, which can also be accessed as a single element.
+An array of the matched elements, which can also be accessed as a single element:
 
-### Create element
+- Setting a property sets it on all elements.
+- Reading a property reads it from the first element. On an empty list, it gives `undefined`.
+- Calling a method calls it on all elements and returns the result of the first element.
+  When the method returns nothing, like `setAttribute()` or `remove()`, it returns the list, so you can chain calls.
+- `style`, `classList` and `relList` work the same way: `$("p").classList.add("note")` adds the class to all paragraphs,
+  `$("p").classList.contains("note")` tells whether the first paragraph has it.
+- Array methods, like `forEach()`, `filter()` and `map()`, work as usual.
+  The ones that return an array, like `filter()`, return a new carbonium list.
 
-### `$(html [, parentNode])`
+### Create elements
+
+### `$(html)`
 
 #### Parameters
 
-| Name       | Type                           | Description                                                                |
-| ---------- | ------------------------------ | -------------------------------------------------------------------------- |
-| html       | string                         | HTML of element to create, starting with "<"                               |
-| parentNode | Document \| Element (optional) | Document or element in which to apply the selector, defaults to `document` |
+| Name | Type   | Description                                   |
+| ---- | ------ | --------------------------------------------- |
+| html | string | HTML of elements to create, starting with "<" |
 
 #### Returns
 
-An array with one created element.
+An array with the created top-level elements, which can also be accessed as a single element.
 
 ## TypeScript
 

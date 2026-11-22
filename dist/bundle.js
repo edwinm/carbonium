@@ -1,140 +1,81 @@
 /**
- Carbonium 1.3.0
+ Carbonium 2.0.0
  @copyright 2020 Edwin Martin
  @license MIT
  */
-function $(selectors, parentNode) {
-    let nodelist;
-    // If the first parameter starts with "<", create a DOM node
-    if (selectors.startsWith("<")) {
-        nodelist = [
-            new DOMParser().parseFromString(selectors, "text/html").body.firstChild,
-        ];
+function $(selectors, parentNode = document) {
+    let list;
+    // If the first parameter starts with "<", create DOM elements
+    if (selectors.trim().startsWith("<")) {
+        const template = document.createElement("template");
+        template.innerHTML = selectors;
+        list = [...template.content.children];
     }
     else {
         // Else, do querySelectorAll
-        nodelist = (parentNode || document).querySelectorAll(selectors);
+        list = [...parentNode.querySelectorAll(selectors)];
     }
     // Wrap it in a Proxy
-    return new Proxy(nodelist, proxyHandler);
+    return new Proxy(list, proxyHandler);
 }
-// Used by style, classList and relList
-// When setting one of these, remember the elements to apply to
-let currentListNodelist;
-let propList;
+// Stand-in for an empty list, created on first use.
+// An <a>, because it has style, classList and relList.
+let reference;
+// Call fn on all objects. Return the result of the first object,
+// or, when that is undefined, the list, so calls can be chained.
+const callAll = (objects, receiver, fn) => (...args) => {
+    const results = objects.map((object) => Reflect.apply(fn, object, args));
+    return results[0] === undefined ? receiver : results[0];
+};
 const proxyHandler = {
-    get(target, prop) {
-        let propValue = null;
-        // Return iterator when asked for iterator, only used in ES2015+
-        if (prop == Symbol.iterator) {
-            return function* () {
-                for (const element of target) {
-                    yield element;
-                }
-            };
+    get(list, prop, receiver) {
+        // Array members come first: indices, length, forEach, filter, iterator…
+        if (prop in list) {
+            const value = Reflect.get(list, prop);
+            if (typeof value == "function") {
+                return (...args) => {
+                    const result = Reflect.apply(value, list, args);
+                    // forEach returns undefined: return the list for chaining
+                    // filter, slice… return an array: wrap it again
+                    // some, indexOf, find… return a value: pass it on
+                    return result === undefined
+                        ? receiver
+                        : Array.isArray(result)
+                            ? new Proxy(result, proxyHandler)
+                            : result;
+                };
+            }
+            return value;
         }
-        // Special case for style, classList and relList
+        // Read from the first element, or from the stand-in when the list is empty
+        const first = list[0] || (reference || (reference = document.createElement("a")));
+        // style, classList and relList: read from the first, write to all
         if (prop == "style" || prop == "classList" || prop == "relList") {
-            currentListNodelist = target;
-            propList = prop;
-            // Matched elements can be a list of any element or an empty list
-            // Use getter of, for example, document.body.style
-            const propValue = Reflect.get(document.body, prop);
-            return new Proxy(propValue, proxyHandler);
-        }
-        // style.setProperty, getPropertyValue…, classList.add, contains, remove…, relList…
-        if (target instanceof CSSStyleDeclaration ||
-            target instanceof DOMTokenList) {
-            // Matched elements can be a list of any element or an empty list
-            // Use getter of, for example, document.body.style.color
-            propValue = Reflect.get(document.body[propList], prop);
-            // When getter is a function, apply it to all matched elements
-            if (typeof propValue == "function") {
-                return new Proxy(propValue, {
-                    apply: function (target, thisArg, argumentsList) {
-                        currentListNodelist.forEach((el) => {
-                            Reflect.apply(target, el[propList], argumentsList);
-                        });
-                        return new Proxy(currentListNodelist, proxyHandler);
-                    },
-                });
-            }
-            else {
-                return propValue;
-            }
-        }
-        // Are we dealing with an Array function like forEach, map and filter?
-        if (Array.prototype.hasOwnProperty(prop)) {
-            const propValue = Reflect.get(Array.prototype, prop);
-            if (typeof propValue == "function") {
-                return new Proxy(propValue, {
-                    apply: function (target, thisArg, argumentsList) {
-                        const ret = Reflect.apply(target, thisArg, argumentsList);
-                        // When function returns undefined (like forEach),
-                        // return all matched elements, so calls can be chained
-                        // For example forEach(…).setAttribute(…)
-                        const newTarget = ret !== undefined ? ret : thisArg;
-                        return new Proxy(newTarget, proxyHandler);
-                    },
-                });
-            }
-        }
-        // Get property or call function on DOM elements
-        if (target.length > 0) {
-            // Might be DOM element specific, like input.select(),
-            // so use first array element to get reference
-            if (prop in target[0]) {
-                propValue = Reflect.get(target[0], prop);
-            }
-            // Empty list, targeted DOM element unknown,
-            // use getter of document.body
-        }
-        else if (prop in document.body) {
-            propValue = Reflect.get(document.body, prop);
-        }
-        // Propagate DOM prop value
-        if (propValue) {
-            if (typeof propValue == "function") {
-                return new Proxy(propValue, {
-                    apply: function (target, thisArg, argumentsList) {
-                        let retFirst = null;
-                        let first = true;
-                        // Apply on individual elements
-                        for (const el of thisArg) {
-                            const ret = Reflect.apply(target, el, argumentsList);
-                            if (first) {
-                                retFirst = ret;
-                                first = false;
-                            }
-                        }
-                        return retFirst !== null && retFirst !== void 0 ? retFirst : thisArg;
-                    },
-                });
-            }
-            else {
-                return propValue;
-            }
-        }
-        // Default
-        return Reflect.get(target, prop);
-    },
-    // DOM property is set
-    set(target, prop, value) {
-        if ("forEach" in target && !(target instanceof CSSStyleDeclaration)) {
-            target.forEach((el) => {
-                Reflect.set(el, prop, value);
+            const objects = list.map((el) => Reflect.get(el, prop));
+            return new Proxy(Reflect.get(first, prop), {
+                get(object, key) {
+                    const value = Reflect.get(object, key);
+                    return typeof value == "function"
+                        ? callAll(objects, receiver, value)
+                        : value;
+                },
+                set(_, key, value) {
+                    objects.forEach((object) => Reflect.set(object, key, value));
+                    return true;
+                },
             });
         }
-        else {
-            Reflect.set(target, prop, value);
+        // Methods are called on all elements, properties are read from the first
+        const value = Reflect.get(first, prop);
+        if (typeof value == "function") {
+            return callAll(list, receiver, value);
         }
-        return true;
+        return list.length ? value : undefined;
     },
-    deleteProperty(target, prop) {
-        if (prop in target) {
-            return delete target[prop];
-        }
-        return false;
+    // Properties are set on all elements
+    set(list, prop, value) {
+        list.forEach((el) => Reflect.set(el, prop, value));
+        return true;
     },
 };
 
