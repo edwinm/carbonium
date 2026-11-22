@@ -133,12 +133,16 @@ test.describe("$", () => {
   });
 
   test("rel add and contains method", async ({ page }) => {
-    const result = await page.evaluate(() => {
-      const a = document.createElement("a");
-      a.relList.add("some-class");
-      return a.relList.contains("some-class");
+    const results = await page.evaluate(() => {
+      document.body.innerHTML = "<a href='#'>1</a><a href='#'>2</a>";
+      $("a").relList.add("noopener");
+      return [
+        $("a").relList.contains("noopener"),
+        $("a").relList.contains("other"),
+        document.querySelectorAll("a[rel=noopener]").length,
+      ];
     });
-    expect(result).toBeTruthy();
+    expect(results).toEqual([true, false, 2]);
   });
 
   test("class value property", async ({ page }) => {
@@ -281,11 +285,159 @@ test.describe("$", () => {
   });
 
   test("style set/get", async ({ page }) => {
-    const color = await page.evaluate(() => {
+    const results = await page.evaluate(() => {
       $("div:nth-child(1)").style.color = "red";
-      return $("div:nth-child(1)").style.color;
+      const divs = document.getElementsByTagName("div");
+      return [
+        $("div:nth-child(1)").style.color,
+        divs[0].style.color,
+        divs[1].style.color,
+        document.body.style.color,
+      ];
     });
-    expect(color).toBe("red");
+    expect(results).toEqual(["red", "red", "", ""]);
+  });
+
+  test("style set all elements", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      $("div").style.left = "40px";
+      const divs = document.getElementsByTagName("div");
+      return [divs[0].style.left, divs[5].style.left, document.body.style.left];
+    });
+    expect(results).toEqual(["40px", "40px", ""]);
+  });
+
+  test("style methods return values", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      $("div").style.color = "red";
+      return [
+        $("div").style.getPropertyValue("color"),
+        $("div").style.removeProperty("color"),
+        document.getElementsByTagName("div")[5].style.color,
+      ];
+    });
+    expect(results).toEqual(["red", "red", ""]);
+  });
+
+  test("classList contains returns a boolean", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      $("div:first-child").classList.add("some-class");
+      return [
+        $("div").classList.contains("some-class"),
+        $("div").classList.contains("other-class"),
+      ];
+    });
+    expect(results).toEqual([true, false]);
+  });
+
+  test("classList value set all elements", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      $("div").classList.value = "a b";
+      const divs = document.getElementsByTagName("div");
+      return [divs[0].className, divs[5].className, document.body.className];
+    });
+    expect(results).toEqual(["a b", "a b", ""]);
+  });
+
+  test("classList references are independent", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      const first = $("div:first-child").classList;
+      $("div:last-child").classList.add("last");
+      first.add("first");
+      const divs = document.getElementsByTagName("div");
+      return [divs[0].className, divs[5].className];
+    });
+    expect(results).toEqual(["first", "last"]);
+  });
+
+  test("falsy property values", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      document.body.innerHTML = "<input>";
+      return [$("input").value, $("input").disabled, $("input").tabIndex];
+    });
+    expect(results).toEqual(["", false, 0]);
+  });
+
+  test("method returning null", async ({ page }) => {
+    const result = await page.evaluate(() =>
+      $("div").getAttribute("data-missing")
+    );
+    expect(result).toBeNull();
+  });
+
+  test("index and length are the list's", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      document.body.innerHTML =
+        "<form><input><input></form><select><option>1</option></select>";
+      return [$("form")[0].tagName, $("form").length, $("select")[0].tagName];
+    });
+    expect(results).toEqual(["FORM", 1, "SELECT"]);
+  });
+
+  test("property of empty list", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      document.body.id = "body";
+      return [
+        $(".non-existent").id === undefined,
+        $(".non-existent").textContent === undefined,
+        $(".non-existent").classList.add("some-class").length,
+        $(".non-existent").style.setProperty("color", "red").length,
+        document.body.className,
+        document.body.style.color,
+      ];
+    });
+    expect(results).toEqual([true, true, 0, 0, "", ""]);
+  });
+
+  test("array methods returning values", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      const divs = $("div");
+      return [
+        divs.some((el: HTMLElement) => el.textContent == "item3"),
+        divs.indexOf(document.getElementsByTagName("div")[2]),
+        divs.map((el: HTMLElement) => el.textContent).join(","),
+        divs.map((el: HTMLElement) => el.textContent).length,
+        divs.find((el: HTMLElement) => el.textContent == "item4").textContent,
+        [...divs.entries()].length,
+      ];
+    });
+    expect(results).toEqual([
+      true,
+      2,
+      "item0,item1,item2,item3,item4,item5",
+      6,
+      "item4",
+      6,
+    ]);
+  });
+
+  test("reverse", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      const reversed = $("div").reverse();
+      return [
+        reversed[0].textContent,
+        reversed.textContent,
+        "0" in document.getElementsByTagName("div")[0],
+      ];
+    });
+    expect(results).toEqual(["item5", "item5", false]);
+  });
+
+  test("detached method", async ({ page }) => {
+    const count = await page.evaluate(() => {
+      const remove = $("div").remove;
+      remove();
+      return document.getElementsByTagName("div").length;
+    });
+    expect(count).toBe(0);
+  });
+
+  test("parentNode", async ({ page }) => {
+    const count = await page.evaluate(() => {
+      document.body.innerHTML = "<p><span></span></p><span></span>";
+      return $("span", document.querySelector("p")!).length;
+    });
+    expect(count).toBe(1);
   });
 
   test("Parse HTML", async ({ page }) => {
@@ -295,9 +447,17 @@ test.describe("$", () => {
       $("div:first-child").appendChild(div$[0]);
       return [hasClass, $(".a1").length, $(".a1").textContent];
     });
-    expect(results[0]).toBeTruthy();
+    expect(results[0]).toBe(true);
     expect(results[1]).toBe(1);
     expect(results[2]).toBe("b1");
+  });
+
+  test("Parse HTML with multiple elements", async ({ page }) => {
+    const results = await page.evaluate(() => {
+      const items = $(" <li>1</li><li>2</li>");
+      return [items.length, items[1].textContent, $("<td>x</td>")[0].tagName];
+    });
+    expect(results).toEqual([2, "2", "TD"]);
   });
 
   test("Set", async ({ page }) => {
