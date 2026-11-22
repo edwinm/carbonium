@@ -48,6 +48,58 @@ const { $ } =
   await import("https://cdn.jsdelivr.net/npm/carbonium@2/dist/bundle.min.js");
 ```
 
+## Upgrading from version 1
+
+### ES module only
+
+Since version 2, carbonium is only distributed as an ES module.
+The IIFE bundle (`dist/bundle.iife.min.js`), which set a global `carbonium` variable, has been removed.
+
+If you loaded carbonium with a classic script tag:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/carbonium@1/dist/bundle.iife.min.js"></script>
+<script>
+  const { $ } = carbonium;
+</script>
+```
+
+import it in a module script instead:
+
+```html
+<script type="module">
+  import { $ } from "https://cdn.jsdelivr.net/npm/carbonium@2/dist/bundle.min.js";
+</script>
+```
+
+Bundlers now always use the ES module, because the `browser` field has been removed from `package.json`.
+Code that imports carbonium with `import { $ } from "carbonium"` needs no changes.
+
+### Changed behaviour
+
+- `$(html)` returns all created top-level elements, not only the first one.
+  The HTML may start with whitespace, and table parts like `<tr>` and `<td>` can be created.
+  The `parentNode` argument of `$(html)`, which had no effect, has been removed.
+- The result is a real array: `Array.isArray($("p"))` is `true`. It is no longer a `NodeList`.
+- `style`, `classList` and `relList` read from the first element and write to all elements.
+  In version 1, reading and setting properties like `$("p").style.color` used `document.body`.
+- Methods of `style`, `classList` and `relList` return their result, so `classList.contains()` returns a boolean.
+  In version 1, they always returned the list.
+- Element methods return the result of the first element, also when that is `null`.
+  For example, `getAttribute()` of a missing attribute returns `null`. In version 1, it returned the list.
+- Properties with a falsy value return that value, so `$("input").disabled` can be `false`.
+  In version 1, it gave `undefined`.
+- Array methods that return a value, like `some()` and `indexOf()`, return that value.
+  In version 1, they threw a `TypeError`.
+- Reading a property of an empty list gives `undefined`. In version 1, it read the property of `document.body`.
+
+### TypeScript
+
+- The element type can be any `Element`, not only an `HTMLElement`, so `$<SVGCircleElement>("circle")` works.
+- `parentNode` can be any `ParentNode`, like a `DocumentFragment`.
+- Element methods that return nothing, like `addEventListener()`, `append()` and `remove()`, are typed to return the list, so they can be chained.
+- `style.removeProperty()` is typed to return a `string`.
+
 ## API
 
 ### Select elements

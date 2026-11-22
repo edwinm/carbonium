@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { readFileSync } from "fs";
 import path from "path";
 
 declare global {
@@ -8,7 +9,9 @@ declare global {
   ): any;
 }
 
-const bundlePath = path.resolve("./dist/bundle.iife.min.js");
+const bundleUrl =
+  "data:text/javascript;base64," +
+  readFileSync(path.resolve("./dist/bundle.min.js")).toString("base64");
 
 function getFirstClassAndText(page: Page) {
   return page.evaluate(() => {
@@ -24,16 +27,15 @@ function getFirstClassAndText(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("about:blank");
-  await page.addScriptTag({ path: bundlePath });
-  await page.evaluate(() => {
-    window.$ = (window as any).carbonium.$;
+  await page.evaluate(async (url) => {
+    window.$ = (await import(url)).$;
     document.body.innerHTML = "";
     for (let i = 0; i < 6; i++) {
       const div = document.createElement("div");
       div.textContent = `item${i}`;
       document.body.appendChild(div);
     }
-  });
+  }, bundleUrl);
 });
 
 test.describe("$", () => {
